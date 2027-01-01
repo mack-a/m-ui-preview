@@ -44,7 +44,11 @@ The menu shows the management script version. You can also run `mui --version`. 
 
 The English panel adds `MUI_LANG=en` to the command. If you copied a command from the Chinese panel, type `MUI_LANG=en` followed by a space and paste the entire command on the same line. Keep the download URL, checksum, token, and any certificate fingerprint intact.
 
-If enrollment fails, the installer shows the cause and any available Admin error code. If the token has expired, was revoked or has reached its usage limit, follow the prompt to generate a new command. If two servers share a machine UUID, verify their identities before disabling a node.
+Starting with v0.0.3, each fresh Agent installation gets a random UUID. VPS instances with the same `/etc/machine-id` can enroll separately. The installer blocks duplicate installs. Restarts, upgrades and resuming an interrupted installation keep the same UUID. Install Agent separately on each VPS and avoid copying an existing Agent directory.
+
+**Reinstalling after an uninstall creates a new node.** The new node does not inherit the old configuration or permissions. The previous record stays in the panel. If you are replacing a node, verify which record belongs to the old installation before disabling or removing it.
+
+If enrollment fails, the installer shows the cause and any available Admin error code. If the token has expired, was revoked or has reached its usage limit, follow the prompt to generate a new command.
 
 If enrollment stops or times out, check whether the panel already lists the node. Run `journalctl -u m-ui-agent.service -n 80 --no-pager` on the VPS for details. If only the first heartbeat is pending, keep the local identity and let Agent reconnect.
 

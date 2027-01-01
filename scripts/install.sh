@@ -29,6 +29,7 @@ import tarfile
 import tempfile
 import time
 import urllib.parse
+import uuid
 
 
 def language_args(argv):
@@ -54,7 +55,7 @@ def tr(zh, en, *values):
     return message.format(*values) if values else message
 
 
-TAG = "v0.0.2"
+TAG = "v0.0.3"
 if TAG.startswith("@"):
     TAG = "dev"
 REPO = "mack-a/m-ui-preview"
@@ -1391,12 +1392,12 @@ def agent_error(since):
     except (OSError,subprocess.SubprocessError):
         return "",""
     reasons={
-        "agent_enrollment_invalid_request":tr("注册请求缺少令牌或机器 UUID", "Missing enrollment token or machine UUID"),
+        "agent_enrollment_invalid_request":tr("注册请求缺少令牌或安装 UUID", "Missing enrollment token or installation UUID"),
         "agent_enrollment_token_invalid":tr("接入令牌无效或已归档", "Invalid or archived enrollment token"),
         "agent_enrollment_token_expired":tr("接入令牌已过期", "Enrollment token expired"),
         "agent_enrollment_token_revoked":tr("接入令牌已撤销", "Enrollment token revoked"),
         "agent_enrollment_token_used":tr("接入令牌使用次数已用尽", "Enrollment token usage limit reached"),
-        "agent_node_reenrollment_requires_disable":tr("相同机器 UUID 已关联未停用的节点", "Another enabled node has the same machine UUID"),
+        "agent_node_reenrollment_requires_disable":tr("相同安装 UUID 已关联未停用的节点", "Another enabled node has the same installation UUID"),
         "agent_enrollment_unavailable":tr("Admin 注册服务内部错误", "Internal Admin enrollment error"),
         "agent_node_disabled":tr("面板已停用此节点", "Node disabled in the panel"),
         "agent_node_deleted":tr("面板已删除此节点", "Node deleted in the panel"),
@@ -1411,6 +1412,7 @@ def agent_error(since):
         if rpc and rpc[2] in reasons:
             return rpc[2],reasons[rpc[2]]
         for pattern,reason in (
+            ("invalid Agent installation UUID",tr("Agent 安装 UUID 缺失或无效", "Missing or invalid Agent installation UUID")),
             ("missing registration token or local identity",tr("本机缺少接入令牌或节点身份", "Missing local enrollment token or node identity")),
             ("cannot start another enrollment",tr("无法标记本次注册请求，已阻止重复注册", "Cannot mark this enrollment attempt. Duplicate enrollment blocked.")),
             ("fingerprint mismatch",tr("Admin 证书指纹不匹配", "Admin certificate fingerprint mismatch")),
@@ -1486,12 +1488,12 @@ def check_agent(started=None):
             "Uninstall the local Agent with mui --lang en, then generate a new install command in the panel."))
     elif code=="agent_node_reenrollment_requires_disable":
         field(tr("下一步", "Next step"),tr(
-            "请核对两台服务器的机器 UUID。仅在重装同一台服务器时，先在面板停用旧节点，再卸载本机 Agent 并重新授权。",
-            "Compare the machine UUIDs. Only for a reinstall on the same host, disable the old node first, then uninstall and enroll again."))
+            "请先在面板核对已有节点。不要复制其他服务器的 Agent 目录。仅在替换旧节点时停用它。",
+            "Check the existing node in the panel. Do not copy another server's Agent directory. Disable the old node only if you are replacing it."))
     elif code=="agent_enrollment_invalid_request":
         field(tr("下一步", "Next step"),tr(
-            "请检查机器 UUID 和主机名，再从面板复制完整安装命令。",
-            "Check the machine UUID and hostname, then copy the entire install command from the panel."))
+            "请核对本机 Agent 安装记录和面板生成的完整安装命令。",
+            "Check the local Agent installation and the full install command from the panel."))
     elif sent:
         field(tr("下一步", "Next step"),tr(
             "请先在面板核对节点，勿重复注册。若已创建且本机未保存身份，重装前先停用旧记录。",
@@ -2004,6 +2006,9 @@ def schedule_install(state,role,arch,agent=None,resume=None):
             else:
                 if agent:
                     env,token=agent
+                    # Only a fresh authorized install reaches this branch.
+                    # Resume, restart and upgrades keep the original agent.env.
+                    env+=f"M_UI_AGENT_INSTALLATION_UUID={uuid.uuid4()}\n"
                     write(AGENT/"agent.env",env)
                     write(AGENT/"data/enrollment.token",token,0o600,"mui-agent","mui-agent")
                 require(exists(AGENT/"agent.env"),tr("请从面板重新复制同版本的安装命令", "Copy a new install command for the same version from the panel"))

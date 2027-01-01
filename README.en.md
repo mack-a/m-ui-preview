@@ -6,7 +6,15 @@ Install Admin on the server that will host your control panel. Then use the pane
 
 ## Requirements
 
-- Admin runs on Linux amd64. Agent runs on Linux amd64 and arm64.
+We recommend **Debian 13** for new deployments. Based on the package versions in each distribution’s default repositories, the recommended minimum for both Admin and Agent is **Debian 12** or **Ubuntu 22.04 LTS**.
+
+| Operating system | Compatibility |
+| --- | --- |
+| Debian 13 | Admin and Agent have passed end-to-end tests on amd64 hosts. |
+| Debian 12, Ubuntu 22.04 LTS, Ubuntu 24.04 LTS | The default repositories provide compatible dependency versions. We haven’t verified the full installation process on each release. |
+| Debian 11, Ubuntu 20.04 LTS | Both ship with OpenSSL 1.1.1. The installer requires OpenSSL 3.0 or later. |
+
+- **Both Admin and Agent support Linux amd64 (x86_64) and arm64 (aarch64)**. The installer automatically selects the package for your host. Installing Admin on ARM64 requires the installer and release assets from v0.0.4 or later.
 - Each host needs systemd, Bash, Python 3.9 or later, curl with HTTP/2 support, and OpenSSL 3 or later.
 - For Admin, use a public IPv4 address or point a domain name at the panel server.
 

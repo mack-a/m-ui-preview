@@ -8,7 +8,15 @@
 
 ## 环境要求
 
-- Admin 支持 Linux amd64，Agent 支持 Linux amd64 和 arm64。
+新部署推荐使用 **Debian 13**。按发行版默认提供的软件包版本，Admin 和 Agent 的建议最低系统版本为 **Debian 12** 或 **Ubuntu 22.04 LTS**。
+
+| 系统版本 | 兼容性 |
+| --- | --- |
+| Debian 13 | Admin 和 Agent 已在 amd64 主机上通过端到端测试。 |
+| Debian 12、Ubuntu 22.04 LTS、Ubuntu 24.04 LTS | 默认软件源中的依赖版本满足要求，尚未逐一验证完整安装流程。 |
+| Debian 11、Ubuntu 20.04 LTS | 默认提供的 OpenSSL 1.1.1 低于安装脚本要求的 3.0。 |
+
+- **Admin 和 Agent 均支持 Linux amd64（x86_64）和 arm64（aarch64）**。安装脚本会自动选择对应架构的安装包。ARM64 上安装 Admin 需要 v0.0.4 或更高版本的脚本和发布包。
 - 服务器需使用 systemd，并安装 Bash、Python 3.9+、支持 HTTP/2 的 curl 和 OpenSSL 3+。
 - 为 Admin 准备公网 IPv4 地址，或将域名解析到面板服务器。
 

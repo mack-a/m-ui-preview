@@ -55,7 +55,7 @@ def tr(zh, en, *values):
     return message.format(*values) if values else message
 
 
-TAG = "v0.0.3"
+TAG = "v0.0.4"
 if TAG.startswith("@"):
     TAG = "dev"
 REPO = "mack-a/m-ui-preview"
@@ -262,7 +262,6 @@ def stage_release(tmp, tag, role, arch):
     require(manifest["channel"] == "stable" and manifest["signingKeyId"] == sha(base64.b64decode(RELEASE_KEY))
             and manifest["helperSigningKeyId"] == sha(base64.b64decode(HELPER_KEY)), tr("发布签名标识错误", "Invalid release signing key identifier"))
     if role=="admin":
-        require(arch=="amd64", tr("Admin 仅支持 linux/amd64", "Admin only supports Linux amd64"))
         release_asset(manifest,"m-ui-admin",arch,tmp).rename(tmp/"m-ui")
     package = release_asset(manifest,"m-ui-agent",arch,tmp)
     names = ["m-ui-privileged","m-ui-privileged.sig"]
@@ -283,12 +282,21 @@ def latest():
     return data["tag_name"]
 
 
-def stage_caddy(tmp, index):
-    item = index["caddy"]
+def caddy_asset(index, arch):
+    # Older signed indexes only carry the amd64 package.
+    assets = index.get("caddyByArch", {"amd64": index.get("caddy")})
+    item = assets.get(arch) if isinstance(assets, dict) else None
+    require(isinstance(item, dict), tr("缺少 Linux {} 的 Caddy 安装包", "Missing Caddy package for Linux {}", arch))
     tag = item["version"]
     version(tag)
-    name = f"caddy_{tag[1:]}_linux_amd64.tar.gz"
-    require(item["name"]==name, tr("Caddy 版本或架构不匹配", "Caddy version or architecture mismatch"))
+    require(item["name"]==f"caddy_{tag[1:]}_linux_{arch}.tar.gz",
+            tr("Caddy 版本或架构不匹配", "Caddy version or architecture mismatch"))
+    return item
+
+
+def stage_caddy(tmp, index, arch):
+    item = caddy_asset(index, arch)
+    tag, name = item["version"], item["name"]
     package = tmp/name
     data = fetch(f"https://github.com/caddyserver/caddy/releases/download/{tag}/{name}",package)
     require(sha(data)==item["sha256"], tr("Caddy 摘要不匹配", "Caddy checksum mismatch"))
@@ -1941,7 +1949,7 @@ def schedule_install(state,role,arch,agent=None,resume=None):
         index=stage_release(tmp,tag,role,arch)
         if role=="admin" and not reinstall:
             field(tr("正在下载并验证", "Downloading and verifying"),"Caddy")
-            site["version"]=stage_caddy(tmp,index)
+            site["version"]=stage_caddy(tmp,index,arch)
         if reinstall and (not resume or resume["phase"]=="remove"):
             heading(tr("重装确认", "Confirm reinstallation"))
             field(tr("保留内容", "Keep"),tr("专用 Caddy 和证书", "Dedicated Caddy service and certificates"))
@@ -2192,7 +2200,7 @@ def restore_caddy(state,job):
     finish(state)
 
 
-def upgrade(state):
+def upgrade(state,arch):
     site=read_site(state)
     running=active("caddy")
     heading(tr("升级 Caddy", "Upgrade Caddy"))
@@ -2200,7 +2208,7 @@ def upgrade(state):
     with tempfile.TemporaryDirectory() as work:
         tmp=Path(work)
         index=signed_json(latest(),"m-ui-install.json",tmp)
-        target=index["caddy"]["version"]
+        target=caddy_asset(index,arch)["version"]
         field(tr("目标版本", "Target version"),target)
         require(version(target)>=version(site["version"]),tr("禁止降级 Caddy", "Caddy downgrades are not allowed"))
         if target==site["version"]:
@@ -2209,7 +2217,7 @@ def upgrade(state):
         if running and not yes(tr("升级将短暂中断公网连接，确认继续？", "The upgrade will briefly interrupt public connections. Continue?")):
             return
         field(tr("正在下载并验证", "Downloading and verifying"),"Caddy "+target)
-        stage_caddy(tmp,index)
+        stage_caddy(tmp,index,arch)
         with exclusive(state):
             require(read_site(state)==site and active("caddy")==running,tr("Caddy 状态已变化", "Caddy state has changed"))
             candidate=CBIN.with_name("caddy.new")
@@ -2360,7 +2368,7 @@ def menu(state,arch):
         print("---------------------------------")
     if job is not None:
         print("1.",(tr("继续", "Resume: ") if job["phase"]!="choose_site" else "")+install_title(job))
-    elif arch=="amd64" or status!="absent" or "agent" in state["roles"]:
+    else:
         print("1.",title[status])
     if targets and job is None:
         label=tr("卸载", "Uninstall") if len(state["roles"])>1 else tr("卸载 ", "Uninstall ")+("Agent" if targets==["agent"] else "Admin + Caddy")
@@ -2379,7 +2387,6 @@ def menu(state,arch):
         return not uninstall_all()
     if choice=="1" and job is not None:
         if job["phase"]=="choose_site":
-            require(arch=="amd64",tr("Admin 仅支持 linux/amd64", "Admin only supports Linux amd64"))
             schedule_install(state,"admin",arch,resume=job)
         else:
             resume_install(state,arch,job)
@@ -2387,7 +2394,6 @@ def menu(state,arch):
         with exclusive(state):
             show_init(state)
     elif choice=="1" and status in ("completed","absent"):
-        require(arch=="amd64",tr("Admin 仅支持 linux/amd64", "Admin only supports Linux amd64"))
         schedule_install(state,"admin",arch)
     elif choice=="2" and targets and job is None:
         options=[("Admin + Caddy" if k=="admin" else "Agent",[k]) for k in ("admin","agent") if k in targets]
@@ -2406,7 +2412,7 @@ def menu(state,arch):
         if parts:
             service_action(state,{"3":"start","4":"stop","5":"restart"}[choice],parts,job)
     elif choice=="6" and "caddy" in targets and job is None:
-        upgrade(state)
+        upgrade(state,arch)
     else:
         field(tr("提示", "Note"),tr("请选择可用操作", "Choose an available option"))
     return True
@@ -2447,7 +2453,7 @@ def main(argv,body):
         # Recovery must work even without a readable state file or a shortcut.
         uninstall_all()
         return
-    arch={"x86_64":"amd64","aarch64":"arm64"}.get(platform.machine())
+    arch={"x86_64":"amd64","amd64":"amd64","aarch64":"arm64","arm64":"arm64"}.get(platform.machine())
     require(arch,tr("仅支持 Linux amd64 和 arm64", "Only Linux amd64 and arm64 are supported"))
     state=load()
     if argv==["--uninstall-agent"]:

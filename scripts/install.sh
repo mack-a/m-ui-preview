@@ -55,7 +55,7 @@ def tr(zh, en, *values):
     return message.format(*values) if values else message
 
 
-TAG = "v0.0.4"
+TAG = "v0.0.5"
 if TAG.startswith("@"):
     TAG = "dev"
 REPO = "mack-a/m-ui-preview"
